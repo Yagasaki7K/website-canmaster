@@ -34,9 +34,13 @@ const firebaseConfig = () => {
 export const createStore = async (): Promise<Store> => {
   const config = firebaseConfig();
   const { initializeApp } = await import("firebase/app");
-  const { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc } =
+  const { initializeFirestore, collection, onSnapshot, doc, setDoc, deleteDoc } =
     await import("firebase/firestore");
-  const db = getFirestore(initializeApp(config));
+  // Long polling: the default streaming transport stalls behind
+  // some proxies/antivirus, leaving writes stuck in offline cache.
+  const db = initializeFirestore(initializeApp(config), {
+    experimentalForceLongPolling: true,
+  });
   const col = collection(db, "entries");
   return {
     subscribe(onEntries, onError) {
@@ -47,6 +51,10 @@ export const createStore = async (): Promise<Store> => {
           // total, balance and ranking is computed in the frontend
           // exclusively from these documents.
           const remote = snap.docs
+            // Only server-confirmed documents count. A pending write
+            // sitting in the offline cache must not move any number
+            // on screen until the database actually has it.
+            .filter((d) => !d.metadata.hasPendingWrites)
             .map((d) => {
               const data = d.data() as Partial<Omit<Entry, "id">>;
               return {
