@@ -90,6 +90,23 @@ export const AppDetails = styled.main`
   }
   section h2 svg { color: var(--purple); }
 
+  .group-hero {
+    text-align: center;
+    border-color: var(--green);
+    background: linear-gradient(180deg, rgba(118, 255, 3, 0.10), var(--panel) 65%);
+    padding: 30px 20px;
+    small { color: var(--muted); text-transform: uppercase; letter-spacing: 1.8px; font-size: 12px; font-weight: 700; }
+    strong {
+      display: block;
+      font-size: 92px;
+      font-weight: 800;
+      color: var(--green);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    span { color: var(--muted); font-size: 14px; }
+  }
+
   .stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -115,6 +132,8 @@ export const AppDetails = styled.main`
     }
     span { color: var(--muted); font-size: 13px; }
   }
+
+  .stats.personal strong { font-size: 30px; color: var(--text); }
 
   .big-add {
     width: 100%;
@@ -292,6 +311,7 @@ export const AppDetails = styled.main`
   footer button { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
   @media (max-width: 560px) {
+    .group-hero strong { font-size: 68px; }
     .stats strong { font-size: 32px; }
     form.row { grid-template-columns: 1fr 1fr; }
     form.row button { grid-column: 1 / -1; }

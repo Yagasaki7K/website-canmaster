@@ -68,42 +68,40 @@ export const createStore = async (): Promise<Store> => {
     const col = collection(db, "entries");
     // If Firestore rules deny access, fall back to local mode instead of
     // leaving the app empty: entries keep working on this device.
-    const fallback = localStore();
-    let denied = false;
+    let migrated = false;
     return {
       mode: "firebase",
       subscribe(onEntries) {
-        return onSnapshot(
-          col,
-          (snap) => {
-            onEntries(
-              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Entry, "id">) })),
-            );
-          },
-          () => {
-            denied = true;
-            fallback.subscribe(onEntries);
-          },
-        );
+        return onSnapshot(col, (snap) => {
+          const remote = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Entry, "id">),
+          }));
+          onEntries(remote);
+          // Nothing stays only on this device: entries logged before
+          // Firebase was configured are uploaded once, then cleared local.
+          if (!migrated) {
+            migrated = true;
+            const remoteIds = new Set(remote.map((e) => e.id));
+            const pending = readLocal().filter((e) => !remoteIds.has(e.id));
+            if (pending.length > 0) {
+              Promise.all(
+                pending.map(({ id, ...data }) => setDoc(doc(db, "entries", id), data)),
+              )
+                .then(() => localStorage.removeItem(KEY))
+                .catch(() => {});
+            } else {
+              localStorage.removeItem(KEY);
+            }
+          }
+        });
       },
       async upsert(entry) {
-        if (denied) return fallback.upsert(entry);
-        try {
-          const { id, ...data } = entry;
-          await setDoc(doc(db, "entries", id), data);
-        } catch {
-          denied = true;
-          await fallback.upsert(entry);
-        }
+        const { id, ...data } = entry;
+        await setDoc(doc(db, "entries", id), data);
       },
       async remove(id) {
-        if (denied) return fallback.remove(id);
-        try {
-          await deleteDoc(doc(db, "entries", id));
-        } catch {
-          denied = true;
-          await fallback.remove(id);
-        }
+        await deleteDoc(doc(db, "entries", id));
       },
     };
   } catch {

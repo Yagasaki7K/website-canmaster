@@ -62,20 +62,25 @@ export default function App() {
   const todayCount = sum(mine.filter((e) => e.date === todayISO()));
   const monthCount = sum(mine.filter((e) => e.date.startsWith(monthPrefix)));
   const yearCount = sum(mine.filter((e) => e.date.startsWith(String(year))));
+  // Group first: everyone sees the whole group, saved in Firestore.
+  const groupToday = sum(entries.filter((e) => e.date === todayISO()));
+  const groupMonth = sum(entries.filter((e) => e.date.startsWith(monthPrefix)));
+  const groupYear = sum(entries.filter((e) => e.date.startsWith(String(year))));
+  const peopleCount = new Set(entries.map((e) => e.name.toLowerCase())).size;
 
   const last14 = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, i) => shiftISO(todayISO(), i - 13));
     return days.map((day) => ({
       day,
-      count: sum(mine.filter((e) => e.date === day)),
+      count: sum(entries.filter((e) => e.date === day)),
     }));
-  }, [mine]);
+  }, [entries]);
 
   const months = useMemo(
     () =>
       Array.from({ length: 12 }, (_, i) => {
         const prefix = `${year}-${String(i + 1).padStart(2, "0")}`;
-        return { month: i, count: sum(mine.filter((e) => e.date.startsWith(prefix))) };
+        return { month: i, count: sum(entries.filter((e) => e.date.startsWith(prefix))) };
       }),
     [mine, year],
   );
@@ -102,14 +107,18 @@ export default function App() {
       toast.error(dict.invalid);
       return;
     }
-    await storeRef.current?.upsert({
-      id: entryId(name, entryDate),
-      name: name.trim(),
-      date: entryDate,
-      count: Math.round(count),
-      updatedAt: Date.now(),
-    });
-    toast.success(dict.saved);
+    try {
+      await storeRef.current?.upsert({
+        id: entryId(name, entryDate),
+        name: name.trim(),
+        date: entryDate,
+        count: Math.round(count),
+        updatedAt: Date.now(),
+      });
+      toast.success(dict.saved);
+    } catch {
+      toast.error(dict.invalid);
+    }
   };
 
   const toggleLang = () => {
@@ -207,20 +216,40 @@ export default function App() {
         {mode === "firebase" ? dict.synced : dict.localMode}
       </p>
 
-      <section className="stats">
+      <section className="group-hero">
+        <small>{dict.groupMonth}</small>
+        <strong>{groupMonth}</strong>
+        <span>
+          {dict.cans} - {dict.groupYear}: {groupYear} - {dict.groupToday}: {groupToday} -{" "}
+          {peopleCount} {dict.people}
+        </span>
+      </section>
+
+      <section>
+        <h2>
+          <Trophy size={16} /> {dict.monthlyBalances}
+        </h2>
+        {rankingList(monthRanking, maxRankMonth)}
+      </section>
+
+      <section className="stats personal">
         <div>
-          <small>{dict.today}</small>
+          <small>
+            {dict.yourBalance} - {dict.today}
+          </small>
           <strong>{todayCount}</strong>
           <span>{dict.cans}</span>
         </div>
         <div>
-          <small>{dict.thisMonth}</small>
+          <small>
+            {dict.yourBalance} - {dict.thisMonth}
+          </small>
           <strong>{monthCount}</strong>
           <span>{dict.cans}</span>
         </div>
         <div>
           <small>
-            {dict.thisYear} ({year})
+            {dict.yourBalance} - {dict.thisYear} ({year})
           </small>
           <strong>{yearCount}</strong>
           <span>{dict.cans}</span>
@@ -273,7 +302,7 @@ export default function App() {
 
       <section>
         <h2>
-          <BarChart3 size={16} /> {dict.last14}
+          <BarChart3 size={16} /> {dict.groupLast14}
         </h2>
         <div className="chart">
           {last14.map(({ day, count }) => (
@@ -291,7 +320,7 @@ export default function App() {
 
       <section>
         <h2>
-          <BarChart3 size={16} /> {dict.months} - {year}
+          <BarChart3 size={16} /> {dict.groupMonths} - {year}
         </h2>
         <div className="chart">
           {months.map(({ month, count }) => (
@@ -309,7 +338,7 @@ export default function App() {
         </div>
         <p className="mode" style={{ marginTop: 16, marginBottom: 0 }}>
           {dict.avgDay}: {(yearCount / dayOfYear).toFixed(2)} - {dict.bestDay}: {bestDay} -{" "}
-          {dict.totalGroup}: {sum(entries.filter((e) => e.date.startsWith(String(year))))}
+          {dict.totalGroup}: {groupYear}
         </p>
       </section>
 
@@ -318,13 +347,6 @@ export default function App() {
           <Crown size={16} /> {dict.ranking} - {year}
         </h2>
         {rankingList(yearRanking, maxRank)}
-      </section>
-
-      <section>
-        <h2>
-          <Trophy size={16} /> {dict.rankingMonth}
-        </h2>
-        {rankingList(monthRanking, maxRankMonth)}
       </section>
 
       <section>
@@ -362,8 +384,12 @@ export default function App() {
                     type="button"
                     title={dict.remove}
                     onClick={async () => {
-                      await storeRef.current?.remove(entry.id);
-                      toast.success(dict.removed);
+                      try {
+                        await storeRef.current?.remove(entry.id);
+                        toast.success(dict.removed);
+                      } catch {
+                        toast.error(dict.invalid);
+                      }
                     }}
                   >
                     <Trash2 size={15} />
