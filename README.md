@@ -34,11 +34,11 @@ No accounts, no passwords, no friction.
 ## Tech stack
 
 - **Frontend** - Vite + React + TypeScript + styled-components, minimalist interface with motion design in the logo colors (black, neon green, purple).
-- **Backend** - Firebase/Firestore, ready to plug in: the data layer (`src/lib/store.ts`) switches to Firestore automatically when the `VITE_FIREBASE_*` environment variables are present (see `.env.example`). Without them, the app runs fully local on `localStorage`, so it is usable today and syncs across devices as soon as the config is provided.
-- **Storage** - `localStorage` for the user's first name (and, in local mode, for the entries) on each device.
+- **Backend** - Firebase/Firestore only, client SDK (never Firebase Admin). The data layer (`src/lib/store.ts`) is one plain CRUD over the `entries` collection - one document per person per day with name, date and count. The "+1 can" button is an atomic transaction on that document, the realtime listener is the only source of numbers on screen, and only server-confirmed documents count: there is no local mode and no optimistic state. The `VITE_FIREBASE_*` variables (see `.env.example`) are required; without them the app shows the config error instead of inventing local data.
+- **Storage** - `localStorage` only for the user's first name and language on each device. Entries live exclusively in Firestore.
 - **Delivery** - PWA installable on Android and iOS (`public/manifest.webmanifest` + `public/sw.js`).
 
-> Status: the app is built and the Firestore database is created with its rules published - a real write/read/delete test against the `entries` collection passed on 2026-12-31, so real-time sync is ready. The only remaining step is importing the repository on Vercel and setting the `VITE_FIREBASE_*` environment variables there (values kept in the private secrets repository - never committed here).
+> Status: live on Vercel with the `VITE_FIREBASE_*` variables set there (values kept in the private secrets repository - never committed here), Firestore rules published, real-time sync across the group working.
 
 ## Running locally
 

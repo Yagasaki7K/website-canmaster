@@ -12,7 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { AppDetails, GlobalStyle } from "./components/details/AppDetails";
-import { createStore, entryId, type Store } from "./lib/store";
+import { createStore, type Store } from "./lib/store";
 import { t } from "./lib/i18n";
 import type { Entry, Lang } from "./lib/types";
 
@@ -38,8 +38,16 @@ export default function App() {
   const [dbError, setDbError] = useState("");
   const [date, setDate] = useState(todayISO());
   const [quantity, setQuantity] = useState("1");
-  const storeRef = useRef<Store | null>(null);
-  const storePromiseRef = useRef<Promise<Store> | null>(null);
+  // The store is created once, synchronously. If the build has no
+  // Firebase config this throws here and the error state shows the
+  // cause - there is no null store and no local fallback.
+  const [storeInit] = useState<{ store: Store } | { error: Error }>(() => {
+    try {
+      return { store: createStore() };
+    } catch (error) {
+      return { error: error instanceof Error ? error : new Error(String(error)) };
+    }
+  });
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const confettiDone = useRef(false);
@@ -48,34 +56,28 @@ export default function App() {
   const monthPrefix = todayISO().slice(0, 7);
 
   useEffect(() => {
-    let unsub = () => {};
-    const promise = createStore();
-    storePromiseRef.current = promise;
-    promise
-      .then((store) => {
-        storeRef.current = store;
-        unsub = store.subscribe(
-          (list) => {
-            // Screen numbers come only from Firestore documents.
-            setEntries(list);
-            setLoaded(true);
-            setMode("firebase");
-            setDbError("");
-          },
-          (error) => {
-            setMode("error");
-            setDbError(error.message);
-            toast.error(`${dict.dbError}: ${error.message}`);
-          },
-        );
-      })
-      .catch((error: Error) => {
+    if ("error" in storeInit) {
+      setMode("error");
+      setDbError(storeInit.error.message);
+      toast.error(`${dict.dbError}: ${storeInit.error.message}`);
+      return;
+    }
+    // Screen numbers come only from server-confirmed Firestore documents.
+    return storeInit.store.subscribe(
+      (list) => {
+        setEntries(list);
+        setLoaded(true);
+        setMode("firebase");
+        setDbError("");
+      },
+      (error) => {
         setMode("error");
         setDbError(error.message);
         toast.error(`${dict.dbError}: ${error.message}`);
-      });
-    return () => unsub();
-  }, []);
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeInit]);
 
   const mine = useMemo(
     () => entries.filter((e) => e.name.toLowerCase() === name.toLowerCase()),
@@ -156,7 +158,7 @@ export default function App() {
         const prefix = `${year}-${String(i + 1).padStart(2, "0")}`;
         return { month: i, count: sum(entries.filter((e) => e.date.startsWith(prefix))) };
       }),
-    [mine, year],
+    [entries, year],
   );
 
   const ranking = (prefix: string) => {
@@ -176,25 +178,18 @@ export default function App() {
     Math.floor((Date.now() - new Date(year, 0, 0).getTime()) / 86400000),
   );
 
-  const save = async (entryDate: string, count: number) => {
-    if (!name.trim() || !entryDate || !Number.isFinite(count) || count < 1) {
-      toast.error(dict.invalid);
+  // Every write goes through the CRUD and only counts once Firestore
+  // confirms it; the listener then repaints the screen from the bank.
+  // On failure the toast shows the cause and nothing on screen changes.
+  const runWrite = async (write: (store: Store) => Promise<void>, ok: string) => {
+    if ("error" in storeInit) {
+      toast.error(`${dict.dbError}: ${storeInit.error.message}`);
       return;
     }
     setSaving(true);
     try {
-      // Wait for the database connection instead of silently doing
-      // nothing when the user taps before Firebase finished loading.
-      const store = storeRef.current ?? (await storePromiseRef.current);
-      if (!store) throw new Error(dict.connecting);
-      await store.upsert({
-        id: entryId(name, entryDate),
-        name: name.trim(),
-        date: entryDate,
-        count: Math.round(count),
-        updatedAt: Date.now(),
-      });
-      toast.success(dict.saved);
+      await write(storeInit.store);
+      toast.success(ok);
     } catch (error) {
       toast.error(
         `${dict.dbError}: ${error instanceof Error ? error.message : String(error)}`,
@@ -202,6 +197,28 @@ export default function App() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const addOne = () => {
+    if (!name.trim()) {
+      toast.error(dict.invalid);
+      return;
+    }
+    // Atomic increment on the document - never todayCount + 1 from
+    // screen state, which overwrote the bank with a stale value.
+    runWrite((store) => store.incrementEntry(name, todayISO()), dict.saved);
+  };
+
+  const save = (entryDate: string, count: number) => {
+    if (!name.trim() || !entryDate || !Number.isFinite(count) || count < 1) {
+      toast.error(dict.invalid);
+      return;
+    }
+    runWrite((store) => store.setEntry(name, entryDate, count), dict.saved);
+  };
+
+  const remove = (id: string) => {
+    runWrite((store) => store.removeEntry(id), dict.removed);
   };
 
   const toggleLang = () => {
@@ -358,7 +375,7 @@ export default function App() {
         type="button"
         className="big-add"
         disabled={saving}
-        onClick={() => save(todayISO(), todayCount + 1)}
+        onClick={addOne}
       >
         <Plus size={24} /> {dict.addOne}
       </button>
@@ -395,7 +412,7 @@ export default function App() {
               required
             />
           </label>
-          <button type="submit">{dict.save}</button>
+          <button type="submit" disabled={saving}>{dict.save}</button>
         </form>
       </section>
 
@@ -482,19 +499,8 @@ export default function App() {
                   <button
                     type="button"
                     title={dict.remove}
-                    onClick={async () => {
-                      try {
-                        const store =
-                          storeRef.current ?? (await storePromiseRef.current);
-                        if (!store) throw new Error(dict.connecting);
-                        await store.remove(entry.id);
-                        toast.success(dict.removed);
-                      } catch (error) {
-                        toast.error(
-                          `${dict.dbError}: ${error instanceof Error ? error.message : String(error)}`,
-                        );
-                      }
-                    }}
+                    disabled={saving}
+                    onClick={() => remove(entry.id)}
                   >
                     <Trash2 size={15} />
                   </button>
