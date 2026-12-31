@@ -66,21 +66,44 @@ export const createStore = async (): Promise<Store> => {
       await import("firebase/firestore");
     const db = getFirestore(initializeApp(config));
     const col = collection(db, "entries");
+    // If Firestore rules deny access, fall back to local mode instead of
+    // leaving the app empty: entries keep working on this device.
+    const fallback = localStore();
+    let denied = false;
     return {
       mode: "firebase",
       subscribe(onEntries) {
-        return onSnapshot(col, (snap) => {
-          onEntries(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Entry, "id">) })),
-          );
-        });
+        return onSnapshot(
+          col,
+          (snap) => {
+            onEntries(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Entry, "id">) })),
+            );
+          },
+          () => {
+            denied = true;
+            fallback.subscribe(onEntries);
+          },
+        );
       },
       async upsert(entry) {
-        const { id, ...data } = entry;
-        await setDoc(doc(db, "entries", id), data);
+        if (denied) return fallback.upsert(entry);
+        try {
+          const { id, ...data } = entry;
+          await setDoc(doc(db, "entries", id), data);
+        } catch {
+          denied = true;
+          await fallback.upsert(entry);
+        }
       },
       async remove(id) {
-        await deleteDoc(doc(db, "entries", id));
+        if (denied) return fallback.remove(id);
+        try {
+          await deleteDoc(doc(db, "entries", id));
+        } catch {
+          denied = true;
+          await fallback.remove(id);
+        }
       },
     };
   } catch {
