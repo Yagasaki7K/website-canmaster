@@ -39,18 +39,28 @@ export default function App() {
   const [date, setDate] = useState(todayISO());
   const [quantity, setQuantity] = useState("1");
   const storeRef = useRef<Store | null>(null);
+  const storePromiseRef = useRef<Promise<Store> | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const confettiDone = useRef(false);
   const dict = t(lang);
   const year = new Date().getFullYear();
   const monthPrefix = todayISO().slice(0, 7);
 
   useEffect(() => {
     let unsub = () => {};
-    createStore()
+    const promise = createStore();
+    storePromiseRef.current = promise;
+    promise
       .then((store) => {
         storeRef.current = store;
         setMode(store.mode);
-        unsub = store.subscribe(setEntries, (error) =>
-          toast.error(`${dict.dbError}: ${error.message}`),
+        unsub = store.subscribe(
+          (list) => {
+            setEntries(list);
+            setLoaded(true);
+          },
+          (error) => toast.error(`${dict.dbError}: ${error.message}`),
         );
       })
       .catch((error: Error) => {
@@ -74,6 +84,56 @@ export default function App() {
   const groupMonth = sum(entries.filter((e) => e.date.startsWith(monthPrefix)));
   const groupYear = sum(entries.filter((e) => e.date.startsWith(String(year))));
   const peopleCount = new Set(entries.map((e) => e.name.toLowerCase())).size;
+
+  // 1000 cans in the year: confetti falls on every page load.
+  useEffect(() => {
+    if (!loaded || confettiDone.current || groupYear < 1000) return;
+    confettiDone.current = true;
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999";
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const colors = ["#76ff03", "#9d00ff", "#ffffff", "#ffd600"];
+    const pieces = Array.from({ length: 180 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * canvas.height * 0.5,
+      w: 6 + Math.random() * 6,
+      h: 8 + Math.random() * 8,
+      vy: 2 + Math.random() * 3,
+      vx: -1.5 + Math.random() * 3,
+      rot: Math.random() * Math.PI,
+      vr: -0.1 + Math.random() * 0.2,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    let frames = 0;
+    let raf = 0;
+    const tick = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      pieces.forEach((piece) => {
+        piece.y += piece.vy;
+        piece.x += piece.vx;
+        piece.rot += piece.vr;
+        ctx.save();
+        ctx.translate(piece.x, piece.y);
+        ctx.rotate(piece.rot);
+        ctx.fillStyle = piece.color;
+        ctx.fillRect(-piece.w / 2, -piece.h / 2, piece.w, piece.h);
+        ctx.restore();
+      });
+      frames += 1;
+      if (frames < 360) raf = requestAnimationFrame(tick);
+      else canvas.remove();
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      canvas.remove();
+    };
+  }, [loaded, groupYear]);
 
   const last14 = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, i) => shiftISO(todayISO(), i - 13));
@@ -114,8 +174,13 @@ export default function App() {
       toast.error(dict.invalid);
       return;
     }
+    setSaving(true);
     try {
-      await storeRef.current?.upsert({
+      // Wait for the database connection instead of silently doing
+      // nothing when the user taps before Firebase finished loading.
+      const store = storeRef.current ?? (await storePromiseRef.current);
+      if (!store) throw new Error(dict.connecting);
+      await store.upsert({
         id: entryId(name, entryDate),
         name: name.trim(),
         date: entryDate,
@@ -123,8 +188,12 @@ export default function App() {
         updatedAt: Date.now(),
       });
       toast.success(dict.saved);
-    } catch {
-      toast.error(dict.invalid);
+    } catch (error) {
+      toast.error(
+        `${dict.dbError}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -224,13 +293,13 @@ export default function App() {
       </p>
 
       <section className="group-hero">
-        <small>{dict.groupMonth}</small>
-        <strong>{groupMonth}</strong>
+        <small>{dict.groupYear} - {year}</small>
+        <strong>{groupYear}</strong>
         <span className="unit">{dict.cans}</span>
         <div className="group-chips">
           <div>
-            <b>{groupYear}</b>
-            <small>{dict.heroYear}</small>
+            <b>{groupMonth}</b>
+            <small>{dict.heroMonth}</small>
           </div>
           <div>
             <b>{groupToday}</b>
@@ -277,6 +346,7 @@ export default function App() {
       <button
         type="button"
         className="big-add"
+        disabled={saving}
         onClick={() => save(todayISO(), todayCount + 1)}
       >
         <Plus size={24} /> {dict.addOne}
@@ -403,10 +473,15 @@ export default function App() {
                     title={dict.remove}
                     onClick={async () => {
                       try {
-                        await storeRef.current?.remove(entry.id);
+                        const store =
+                          storeRef.current ?? (await storePromiseRef.current);
+                        if (!store) throw new Error(dict.connecting);
+                        await store.remove(entry.id);
                         toast.success(dict.removed);
-                      } catch {
-                        toast.error(dict.invalid);
+                      } catch (error) {
+                        toast.error(
+                          `${dict.dbError}: ${error instanceof Error ? error.message : String(error)}`,
+                        );
                       }
                     }}
                   >

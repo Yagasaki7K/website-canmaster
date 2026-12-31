@@ -1,4 +1,4 @@
-const CACHE = "canmaster-v2";
+const CACHE = "canmaster-v3";
 const CORE = ["/", "/manifest.webmanifest", "/logo.svg"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)));

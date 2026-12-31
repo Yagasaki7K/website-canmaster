@@ -76,10 +76,20 @@ export const createStore = async (): Promise<Store> => {
       mode: "firebase",
       subscribe(onEntries, onError) {
         return onSnapshot(col, (snap) => {
-          const remote = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Entry, "id">),
-          }));
+          // Firestore stores name + value + date per document; every
+          // total, balance and ranking is computed in the frontend.
+          const remote = snap.docs
+            .map((d) => {
+              const data = d.data() as Partial<Omit<Entry, "id">>;
+              return {
+                id: d.id,
+                name: String(data.name ?? "").trim(),
+                date: String(data.date ?? ""),
+                count: Number(data.count ?? 0),
+                updatedAt: Number(data.updatedAt ?? 0),
+              };
+            })
+            .filter((e) => e.name && e.date && Number.isFinite(e.count));
           onEntries(remote);
           // Nothing stays only on this device: entries logged before
           // Firebase was configured are uploaded once, then cleared local.
@@ -92,7 +102,7 @@ export const createStore = async (): Promise<Store> => {
                 pending.map(({ id, ...data }) => setDoc(doc(db, "entries", id), data)),
               )
                 .then(() => localStorage.removeItem(KEY))
-                .catch(() => {});
+                .catch((error) => onError?.(error as Error));
             } else {
               localStorage.removeItem(KEY);
             }
