@@ -107,10 +107,16 @@ export const createCrud = (db: Firestore): Store => {
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const current = snap.exists() ? Number(snap.data().count ?? 0) : 0;
+        const next = Math.max(0, current + delta);
+        if (next === current) return;
+        if (next === 0) {
+          tx.delete(ref);
+          return;
+        }
         tx.set(ref, {
           name: cleanName,
           date,
-          count: current + delta,
+          count: next,
           updatedAt: Date.now(),
         });
       });

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import {
   BarChart3,
   CalendarDays,
   Cloud,
   Crown,
   History,
+  Minus,
   Pencil,
   Plus,
   Trash2,
@@ -209,6 +210,14 @@ export default function App() {
     runWrite((store) => store.incrementEntry(name, todayISO()), dict.saved);
   };
 
+  const removeOne = () => {
+    if (!name.trim() || todayCount < 1) return;
+    runWrite(
+      (store) => store.incrementEntry(name, todayISO(), -1),
+      dict.removedOne,
+    );
+  };
+
   const save = (entryDate: string, count: number) => {
     if (!name.trim() || !entryDate || !Number.isFinite(count) || count < 1) {
       toast.error(dict.invalid);
@@ -231,7 +240,6 @@ export default function App() {
     return (
       <AppDetails>
         <GlobalStyle />
-        <Toaster theme="dark" richColors position="top-right" />
         <div className="onboard">
           <img src="/logo.svg" alt="CanMaster" />
           <h1>
@@ -297,7 +305,6 @@ export default function App() {
   return (
     <AppDetails>
       <GlobalStyle />
-      <Toaster theme="dark" richColors position="top-right" />
       <header>
         <img src="/logo.svg" alt="CanMaster" />
         <h1>
@@ -371,14 +378,24 @@ export default function App() {
         </div>
       </section>
 
-      <button
-        type="button"
-        className="big-add"
-        disabled={saving}
-        onClick={addOne}
-      >
-        <Plus size={24} /> {dict.addOne}
-      </button>
+      <div className="add-row">
+        <button
+          type="button"
+          className="big-add"
+          disabled={saving}
+          onClick={addOne}
+        >
+          <Plus size={24} /> {dict.addOne}
+        </button>
+        <button
+          type="button"
+          className="big-remove"
+          disabled={saving || todayCount < 1}
+          onClick={removeOne}
+        >
+          <Minus size={24} /> {dict.removeOne}
+        </button>
+      </div>
 
       <section>
         <h2>

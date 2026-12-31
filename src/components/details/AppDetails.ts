@@ -151,6 +151,12 @@ export const AppDetails = styled.main`
 
   .stats.personal strong { font-size: 30px; color: var(--text); }
 
+  .add-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
   .big-add {
     width: 100%;
     background: var(--green);
@@ -166,10 +172,26 @@ export const AppDetails = styled.main`
     justify-content: center;
     gap: 10px;
     transition: transform 0.15s, box-shadow 0.2s;
-    margin-bottom: 16px;
   }
   .big-add:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(118, 255, 3, 0.25); }
   .big-add:active { animation: ${pulse} 0.3s ease; }
+  .big-remove {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 22px;
+    font-size: 20px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: transform 0.15s, border-color 0.2s, opacity 0.2s;
+  }
+  .big-remove:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--purple); }
+  .big-remove:disabled { opacity: 0.35; cursor: not-allowed; }
 
   form.row {
     display: grid;
