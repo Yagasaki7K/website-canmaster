@@ -214,7 +214,7 @@ export default function App() {
     return (
       <AppDetails>
         <GlobalStyle />
-        <Toaster theme="dark" richColors position="bottom-center" />
+        <Toaster theme="dark" richColors position="top-right" />
         <div className="onboard">
           <img src="/logo.svg" alt="CanMaster" />
           <h1>
@@ -280,7 +280,7 @@ export default function App() {
   return (
     <AppDetails>
       <GlobalStyle />
-      <Toaster theme="dark" richColors position="bottom-center" />
+      <Toaster theme="dark" richColors position="top-right" />
       <header>
         <img src="/logo.svg" alt="CanMaster" />
         <h1>
