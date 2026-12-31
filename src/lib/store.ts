@@ -4,7 +4,10 @@ import type { Entry } from "./types";
 // The UI only talks to this interface, so plugging Firebase in later is config-only.
 export interface Store {
   mode: "local" | "firebase";
-  subscribe: (onEntries: (entries: Entry[]) => void) => () => void;
+  subscribe: (
+    onEntries: (entries: Entry[]) => void,
+    onError?: (error: Error) => void,
+  ) => () => void;
   upsert: (entry: Entry) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
@@ -71,7 +74,7 @@ export const createStore = async (): Promise<Store> => {
     let migrated = false;
     return {
       mode: "firebase",
-      subscribe(onEntries) {
+      subscribe(onEntries, onError) {
         return onSnapshot(col, (snap) => {
           const remote = snap.docs.map((d) => ({
             id: d.id,
@@ -94,7 +97,7 @@ export const createStore = async (): Promise<Store> => {
               localStorage.removeItem(KEY);
             }
           }
-        });
+        }, (error) => onError?.(error));
       },
       async upsert(entry) {
         const { id, ...data } = entry;
@@ -104,8 +107,10 @@ export const createStore = async (): Promise<Store> => {
         await deleteDoc(doc(db, "entries", id));
       },
     };
-  } catch {
-    return localStore();
+  } catch (error) {
+    // Config exists (production): never silently fall back to local mode.
+    // The caller surfaces this as a toast with the cause.
+    throw error;
   }
 };
 

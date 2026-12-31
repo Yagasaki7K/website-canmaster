@@ -35,7 +35,7 @@ export default function App() {
   const [name, setName] = useState(() => localStorage.getItem("canmaster:name") ?? "");
   const [nameInput, setNameInput] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [mode, setMode] = useState<"local" | "firebase">("local");
+  const [mode, setMode] = useState<"loading" | "local" | "firebase">("loading");
   const [date, setDate] = useState(todayISO());
   const [quantity, setQuantity] = useState("1");
   const storeRef = useRef<Store | null>(null);
@@ -45,11 +45,18 @@ export default function App() {
 
   useEffect(() => {
     let unsub = () => {};
-    createStore().then((store) => {
-      storeRef.current = store;
-      setMode(store.mode);
-      unsub = store.subscribe(setEntries);
-    });
+    createStore()
+      .then((store) => {
+        storeRef.current = store;
+        setMode(store.mode);
+        unsub = store.subscribe(setEntries, (error) =>
+          toast.error(`${dict.dbError}: ${error.message}`),
+        );
+      })
+      .catch((error: Error) => {
+        setMode("firebase");
+        toast.error(`${dict.dbError}: ${error.message}`);
+      });
     return () => unsub();
   }, []);
 
@@ -213,7 +220,7 @@ export default function App() {
       </p>
       <p className="mode">
         {mode === "firebase" ? <Cloud size={15} /> : <HardDrive size={15} />}
-        {mode === "firebase" ? dict.synced : dict.localMode}
+        {mode === "loading" ? dict.connecting : mode === "firebase" ? dict.synced : dict.localMode}
       </p>
 
       <section className="group-hero">
