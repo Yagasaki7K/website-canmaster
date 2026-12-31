@@ -226,10 +226,21 @@ export default function App() {
       <section className="group-hero">
         <small>{dict.groupMonth}</small>
         <strong>{groupMonth}</strong>
-        <span>
-          {dict.cans} - {dict.groupYear}: {groupYear} - {dict.groupToday}: {groupToday} -{" "}
-          {peopleCount} {dict.people}
-        </span>
+        <span className="unit">{dict.cans}</span>
+        <div className="group-chips">
+          <div>
+            <b>{groupYear}</b>
+            <small>{dict.heroYear}</small>
+          </div>
+          <div>
+            <b>{groupToday}</b>
+            <small>{dict.heroToday}</small>
+          </div>
+          <div>
+            <b>{peopleCount}</b>
+            <small>{dict.heroPeople}</small>
+          </div>
+        </div>
       </section>
 
       <section>

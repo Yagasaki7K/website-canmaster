@@ -104,7 +104,23 @@ export const AppDetails = styled.main`
       font-variant-numeric: tabular-nums;
       line-height: 1.05;
     }
-    span { color: var(--muted); font-size: 14px; }
+    .unit { display: block; color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: 2px; margin-top: -4px; }
+    .group-chips {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 22px;
+      div {
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 8px;
+        display: grid;
+        gap: 2px;
+      }
+      b { font-size: 26px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.1; }
+      small { font-size: 10px; letter-spacing: 1.2px; }
+    }
   }
 
   .stats {
