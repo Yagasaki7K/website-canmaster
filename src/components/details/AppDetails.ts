@@ -206,6 +206,7 @@ export const AppDetails = styled.main`
       align-items: center;
       gap: 12px;
     }
+    li.empty { display: block; }
     .pos {
       width: 30px; height: 30px;
       border-radius: 50%;
