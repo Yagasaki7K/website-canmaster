@@ -5,7 +5,6 @@ import {
   CalendarDays,
   Cloud,
   Crown,
-  HardDrive,
   History,
   Pencil,
   Plus,
@@ -35,7 +34,8 @@ export default function App() {
   const [name, setName] = useState(() => localStorage.getItem("canmaster:name") ?? "");
   const [nameInput, setNameInput] = useState("");
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [mode, setMode] = useState<"loading" | "local" | "firebase">("loading");
+  const [mode, setMode] = useState<"loading" | "firebase" | "error">("loading");
+  const [dbError, setDbError] = useState("");
   const [date, setDate] = useState(todayISO());
   const [quantity, setQuantity] = useState("1");
   const storeRef = useRef<Store | null>(null);
@@ -54,17 +54,24 @@ export default function App() {
     promise
       .then((store) => {
         storeRef.current = store;
-        setMode(store.mode);
         unsub = store.subscribe(
           (list) => {
+            // Screen numbers come only from Firestore documents.
             setEntries(list);
             setLoaded(true);
+            setMode("firebase");
+            setDbError("");
           },
-          (error) => toast.error(`${dict.dbError}: ${error.message}`),
+          (error) => {
+            setMode("error");
+            setDbError(error.message);
+            toast.error(`${dict.dbError}: ${error.message}`);
+          },
         );
       })
       .catch((error: Error) => {
-        setMode("firebase");
+        setMode("error");
+        setDbError(error.message);
         toast.error(`${dict.dbError}: ${error.message}`);
       });
     return () => unsub();
@@ -288,8 +295,12 @@ export default function App() {
         {name} - {dict.tagline}
       </p>
       <p className="mode">
-        {mode === "firebase" ? <Cloud size={15} /> : <HardDrive size={15} />}
-        {mode === "loading" ? dict.connecting : mode === "firebase" ? dict.synced : dict.localMode}
+        <Cloud size={15} />
+        {mode === "loading"
+          ? dict.connecting
+          : mode === "firebase"
+            ? dict.synced
+            : `${dict.dbError}: ${dbError}`}
       </p>
 
       <section className="group-hero">
