@@ -38,7 +38,7 @@ No accounts, no passwords, no friction.
 - **Storage** - `localStorage` for the user's first name (and, in local mode, for the entries) on each device.
 - **Delivery** - PWA installable on Android and iOS (`public/manifest.webmanifest` + `public/sw.js`).
 
-> Status: the app is built and working in local mode. The only pending item is creating the Firebase project and providing its web configuration (kept in the private secrets repository and in the hosting provider's environment variables - never committed here) so the group counts sync in real time.
+> Status: the app is built and the Firestore database is created with its rules published - a real write/read/delete test against the `entries` collection passed on 2026-12-31, so real-time sync is ready. The only remaining step is importing the repository on Vercel and setting the `VITE_FIREBASE_*` environment variables there (values kept in the private secrets repository - never committed here).
 
 ## Running locally
 
@@ -71,7 +71,8 @@ Entries are stored as `{ name, date: "YYYY-MM-DD", count, updatedAt }` documents
 
 ## Roadmap
 
-- [ ] Create the Firebase project and provide its configuration
+- [x] Create the Firebase project, Firestore database and access rules
+- [ ] Import the repository on Vercel and set the `VITE_FIREBASE_*` environment variables
 - [x] Build the minimalist interface with motion design
 - [x] First-name onboarding saved in `localStorage`
 - [x] Daily and retroactive can logging
