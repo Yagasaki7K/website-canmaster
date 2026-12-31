@@ -31,24 +31,53 @@ No accounts, no passwords, no friction.
 3. Entries can be added for previous dates at any time - for example, 5 cans on the 20th and 30 on another day - and the accounting stays correct.
 4. Check the charts to see daily and monthly consumption and the yearly total for each person.
 
-## Tech stack (planned)
+## Tech stack
 
-- **Frontend** - a lightweight web app (Vite / Next.js / Astro, to be decided at build time) with motion design.
-- **Backend** - Firebase (planned), used as the shared database so the group's counts stay in sync across devices.
-- **Storage** - `localStorage` for the user's first name on each device.
-- **Delivery** - PWA installable on Android and iOS.
+- **Frontend** - Vite + React + TypeScript + styled-components, minimalist interface with motion design in the logo colors (black, neon green, purple).
+- **Backend** - Firebase/Firestore, ready to plug in: the data layer (`src/lib/store.ts`) switches to Firestore automatically when the `VITE_FIREBASE_*` environment variables are present (see `.env.example`). Without them, the app runs fully local on `localStorage`, so it is usable today and syncs across devices as soon as the config is provided.
+- **Storage** - `localStorage` for the user's first name (and, in local mode, for the entries) on each device.
+- **Delivery** - PWA installable on Android and iOS (`public/manifest.webmanifest` + `public/sw.js`).
 
-> Status: the project is in the planning stage. The app itself will be built once the Firebase project is created and its configuration is provided. Credentials and secrets are never committed to this repository.
+> Status: the app is built and working in local mode. The only pending item is creating the Firebase project and providing its web configuration (kept in the private secrets repository and in the hosting provider's environment variables - never committed here) so the group counts sync in real time.
+
+## Running locally
+
+```bash
+bun install
+bun run dev
+```
+
+Production build: `bun run build`, then `bun run preview`.
+
+## Connecting Firebase
+
+1. Create the Firebase project and a Firestore database.
+2. Register a Web app in the project and copy its config values.
+3. Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` and `VITE_FIREBASE_APP_ID` in the hosting provider (and in a local `.env` for development, based on `.env.example`).
+4. Suggested Firestore rules for this friends-only counter (entries collection, one document per person per day):
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /entries/{entry} {
+      allow read, write: if true;
+    }
+  }
+}
+```
+
+Entries are stored as `{ name, date: "YYYY-MM-DD", count, updatedAt }` documents in the `entries` collection, keyed by `name_date`, so retroactive fixes overwrite the same day instead of duplicating it.
 
 ## Roadmap
 
 - [ ] Create the Firebase project and provide its configuration
-- [ ] Build the minimalist interface with motion design
-- [ ] First-name onboarding saved in `localStorage`
-- [ ] Daily and retroactive can logging
-- [ ] Daily / monthly charts and yearly totals
-- [ ] Portuguese and English interface
-- [ ] PWA install support for Android and iOS
+- [x] Build the minimalist interface with motion design
+- [x] First-name onboarding saved in `localStorage`
+- [x] Daily and retroactive can logging
+- [x] Daily / monthly charts and yearly totals
+- [x] Portuguese and English interface
+- [x] PWA install support for Android and iOS
 
 ## Keeping this README updated
 

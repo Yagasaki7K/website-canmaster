@@ -1,0 +1,391 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Toaster, toast } from "sonner";
+import {
+  BarChart3,
+  CalendarDays,
+  Cloud,
+  Crown,
+  HardDrive,
+  History,
+  Pencil,
+  Plus,
+  Trash2,
+  Trophy,
+} from "lucide-react";
+import { AppDetails, GlobalStyle } from "./components/details/AppDetails";
+import { createStore, entryId, type Store } from "./lib/store";
+import { t } from "./lib/i18n";
+import type { Entry, Lang } from "./lib/types";
+
+const todayISO = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
+
+const shiftISO = (iso: string, days: number) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(
+    () => (localStorage.getItem("canmaster:lang") as Lang) || "pt",
+  );
+  const [name, setName] = useState(() => localStorage.getItem("canmaster:name") ?? "");
+  const [nameInput, setNameInput] = useState("");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [mode, setMode] = useState<"local" | "firebase">("local");
+  const [date, setDate] = useState(todayISO());
+  const [quantity, setQuantity] = useState("1");
+  const storeRef = useRef<Store | null>(null);
+  const dict = t(lang);
+  const year = new Date().getFullYear();
+  const monthPrefix = todayISO().slice(0, 7);
+
+  useEffect(() => {
+    let unsub = () => {};
+    createStore().then((store) => {
+      storeRef.current = store;
+      setMode(store.mode);
+      unsub = store.subscribe(setEntries);
+    });
+    return () => unsub();
+  }, []);
+
+  const mine = useMemo(
+    () => entries.filter((e) => e.name.toLowerCase() === name.toLowerCase()),
+    [entries, name],
+  );
+
+  const sum = (list: Entry[]) => list.reduce((acc, e) => acc + e.count, 0);
+  const todayCount = sum(mine.filter((e) => e.date === todayISO()));
+  const monthCount = sum(mine.filter((e) => e.date.startsWith(monthPrefix)));
+  const yearCount = sum(mine.filter((e) => e.date.startsWith(String(year))));
+
+  const last14 = useMemo(() => {
+    const days = Array.from({ length: 14 }, (_, i) => shiftISO(todayISO(), i - 13));
+    return days.map((day) => ({
+      day,
+      count: sum(mine.filter((e) => e.date === day)),
+    }));
+  }, [mine]);
+
+  const months = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, i) => {
+        const prefix = `${year}-${String(i + 1).padStart(2, "0")}`;
+        return { month: i, count: sum(mine.filter((e) => e.date.startsWith(prefix))) };
+      }),
+    [mine, year],
+  );
+
+  const ranking = (prefix: string) => {
+    const byName = new Map<string, number>();
+    entries
+      .filter((e) => e.date.startsWith(prefix))
+      .forEach((e) => byName.set(e.name, (byName.get(e.name) ?? 0) + e.count));
+    return [...byName.entries()]
+      .map(([person, total]) => ({ person, total }))
+      .sort((a, b) => b.total - a.total);
+  };
+  const yearRanking = ranking(String(year));
+  const monthRanking = ranking(monthPrefix);
+  const bestDay = mine.reduce((max, e) => Math.max(max, e.count), 0);
+  const dayOfYear = Math.max(
+    1,
+    Math.floor((Date.now() - new Date(year, 0, 0).getTime()) / 86400000),
+  );
+
+  const save = async (entryDate: string, count: number) => {
+    if (!name.trim() || !entryDate || !Number.isFinite(count) || count < 1) {
+      toast.error(dict.invalid);
+      return;
+    }
+    await storeRef.current?.upsert({
+      id: entryId(name, entryDate),
+      name: name.trim(),
+      date: entryDate,
+      count: Math.round(count),
+      updatedAt: Date.now(),
+    });
+    toast.success(dict.saved);
+  };
+
+  const toggleLang = () => {
+    const next: Lang = lang === "pt" ? "en" : "pt";
+    setLang(next);
+    localStorage.setItem("canmaster:lang", next);
+  };
+
+  if (!name) {
+    return (
+      <AppDetails>
+        <GlobalStyle />
+        <Toaster theme="dark" richColors position="bottom-center" />
+        <div className="onboard">
+          <img src="/logo.svg" alt="CanMaster" />
+          <h1>
+            Can<span>Master</span>
+          </h1>
+          <p>{dict.tagline}</p>
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              const first = nameInput.trim().split(/\s+/)[0];
+              if (!first) return;
+              localStorage.setItem("canmaster:name", first);
+              setName(first);
+            }}
+          >
+            <input
+              value={nameInput}
+              onChange={(ev) => setNameInput(ev.target.value)}
+              placeholder={dict.yourName}
+              autoFocus
+              maxLength={30}
+            />
+            <button type="submit">{dict.start}</button>
+          </form>
+          <p>{dict.nameHint}</p>
+          <button type="button" onClick={toggleLang} style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer", fontWeight: 700 }}>
+            {lang === "pt" ? "EN" : "PT"}
+          </button>
+        </div>
+      </AppDetails>
+    );
+  }
+
+  const monthNames = new Intl.DateTimeFormat(lang === "pt" ? "pt-BR" : "en-US", {
+    month: "short",
+  });
+  const maxDay = Math.max(1, ...last14.map((d) => d.count));
+  const maxMonth = Math.max(1, ...months.map((m) => m.count));
+  const maxRank = Math.max(1, ...yearRanking.map((r) => r.total));
+  const maxRankMonth = Math.max(1, ...monthRanking.map((r) => r.total));
+
+  const rankingList = (list: typeof yearRanking, max: number) => (
+    <ol className="ranking">
+      {list.map((row, i) => (
+        <li key={row.person}>
+          <span className="pos">{i + 1}</span>
+          <div className="who">
+            <b>
+              {row.person}
+              {row.person.toLowerCase() === name.toLowerCase() ? ` (${dict.you})` : ""}
+            </b>
+            <div className="track">
+              <div className="fill" style={{ width: `${(row.total / max) * 100}%` }} />
+            </div>
+          </div>
+          <span className="total">{row.total}</span>
+        </li>
+      ))}
+      {list.length === 0 && <li className="empty">{dict.noEntries}</li>}
+    </ol>
+  );
+
+  return (
+    <AppDetails>
+      <GlobalStyle />
+      <Toaster theme="dark" richColors position="bottom-center" />
+      <header>
+        <img src="/logo.svg" alt="CanMaster" />
+        <h1>
+          Can<span>Master</span>
+        </h1>
+        <div className="spacer" />
+        <button type="button" onClick={toggleLang}>
+          {lang === "pt" ? "EN" : "PT"}
+        </button>
+      </header>
+      <p className="tagline">
+        {name} - {dict.tagline}
+      </p>
+      <p className="mode">
+        {mode === "firebase" ? <Cloud size={15} /> : <HardDrive size={15} />}
+        {mode === "firebase" ? dict.synced : dict.localMode}
+      </p>
+
+      <section className="stats">
+        <div>
+          <small>{dict.today}</small>
+          <strong>{todayCount}</strong>
+          <span>{dict.cans}</span>
+        </div>
+        <div>
+          <small>{dict.thisMonth}</small>
+          <strong>{monthCount}</strong>
+          <span>{dict.cans}</span>
+        </div>
+        <div>
+          <small>
+            {dict.thisYear} ({year})
+          </small>
+          <strong>{yearCount}</strong>
+          <span>{dict.cans}</span>
+        </div>
+      </section>
+
+      <button
+        type="button"
+        className="big-add"
+        onClick={() => save(todayISO(), todayCount + 1)}
+      >
+        <Plus size={24} /> {dict.addOne}
+      </button>
+
+      <section>
+        <h2>
+          <CalendarDays size={16} /> {dict.logEntry}
+        </h2>
+        <form
+          className="row"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            save(date, Number(quantity));
+          }}
+        >
+          <label>
+            {dict.date}
+            <input
+              type="date"
+              value={date}
+              max={todayISO()}
+              onChange={(ev) => setDate(ev.target.value)}
+              required
+            />
+          </label>
+          <label>
+            {dict.quantity}
+            <input
+              type="number"
+              min={1}
+              max={999}
+              value={quantity}
+              onChange={(ev) => setQuantity(ev.target.value)}
+              required
+            />
+          </label>
+          <button type="submit">{dict.save}</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>
+          <BarChart3 size={16} /> {dict.last14}
+        </h2>
+        <div className="chart">
+          {last14.map(({ day, count }) => (
+            <figure key={day} title={`${day}: ${count}`}>
+              <span className="value">{count || ""}</span>
+              <div
+                className="bar"
+                style={{ height: `${Math.max(3, (count / maxDay) * 82)}%` }}
+              />
+              <figcaption>{day.slice(8)}/{day.slice(5, 7)}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>
+          <BarChart3 size={16} /> {dict.months} - {year}
+        </h2>
+        <div className="chart">
+          {months.map(({ month, count }) => (
+            <figure key={month}>
+              <span className="value">{count || ""}</span>
+              <div
+                className="bar purple"
+                style={{ height: `${Math.max(3, (count / maxMonth) * 82)}%` }}
+              />
+              <figcaption>
+                {monthNames.format(new Date(year, month, 1)).replace(".", "")}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <p className="mode" style={{ marginTop: 16, marginBottom: 0 }}>
+          {dict.avgDay}: {(yearCount / dayOfYear).toFixed(2)} - {dict.bestDay}: {bestDay} -{" "}
+          {dict.totalGroup}: {sum(entries.filter((e) => e.date.startsWith(String(year))))}
+        </p>
+      </section>
+
+      <section>
+        <h2>
+          <Crown size={16} /> {dict.ranking} - {year}
+        </h2>
+        {rankingList(yearRanking, maxRank)}
+      </section>
+
+      <section>
+        <h2>
+          <Trophy size={16} /> {dict.rankingMonth}
+        </h2>
+        {rankingList(monthRanking, maxRankMonth)}
+      </section>
+
+      <section>
+        <h2>
+          <History size={16} /> {dict.history}
+        </h2>
+        {mine.length === 0 ? (
+          <p className="empty">{dict.noEntries}</p>
+        ) : (
+          <ul className="history">
+            {[...mine]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .slice(0, 60)
+              .map((entry) => (
+                <li key={entry.id}>
+                  <span className="when">
+                    {entry.date.slice(8)}/{entry.date.slice(5, 7)}/{entry.date.slice(0, 4)}
+                  </span>
+                  <span className="how">
+                    {entry.count} {dict.cans}
+                  </span>
+                  <div className="spacer" />
+                  <button
+                    type="button"
+                    title={dict.edit}
+                    onClick={() => {
+                      setDate(entry.date);
+                      setQuantity(String(entry.count));
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    title={dict.remove}
+                    onClick={async () => {
+                      await storeRef.current?.remove(entry.id);
+                      toast.success(dict.removed);
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+
+      <footer>
+        CanMaster -{" "}
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.removeItem("canmaster:name");
+            setName("");
+          }}
+        >
+          {dict.changeName}
+        </button>
+      </footer>
+    </AppDetails>
+  );
+}
